@@ -1,15 +1,32 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" id="themeColor" content="#0f1310" />
   <title>Flowboard — Focus workspace</title>
-  <meta name="description" content="A calm, mobile-friendly workspace with a Pomodoro timer, tasks and quick notes." />
+  <meta name="description" content="A calm, mobile-friendly workspace with a Pomodoro timer, deep work mode, tasks, notes and a score page." />
+  <meta name="apple-mobile-web-app-title" content="Flowboard" />
+  <meta name="format-detection" content="telephone=no" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23e8512a'/%3E%3Cpath d='M35 10 18 35h12l-2 19 18-27H34z' fill='white'/%3E%3C/svg%3E" />
+  <script>
+    /* Set the theme before first paint to avoid a flash on load. */
+    (function () {
+      try {
+        var theme = JSON.parse(localStorage.getItem("flowboard.theme"));
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-theme", theme);
+        var meta = document.getElementById("themeColor");
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#0f1310" : "#f4f1e9");
+      } catch (e) {}
+    })();
+  </script>
   <style>
     /* ---------- Design tokens ---------- */
     :root {
+      color-scheme: dark;
       --bg: #0f1310;
       --glow-1: rgba(255, 122, 77, 0.13);
       --glow-2: rgba(79, 209, 184, 0.10);
@@ -35,6 +52,7 @@
     }
 
     [data-theme="light"] {
+      color-scheme: light;
       --bg: #f4f1e9;
       --glow-1: rgba(232, 81, 42, 0.10);
       --glow-2: rgba(15, 143, 122, 0.09);
@@ -61,7 +79,10 @@
 
     *, *::before, *::after { box-sizing: border-box; }
 
-    html { -webkit-text-size-adjust: 100%; }
+    html {
+      -webkit-text-size-adjust: 100%;
+      touch-action: manipulation;
+    }
 
     body {
       margin: 0;
@@ -78,12 +99,21 @@
       background-attachment: fixed;
       transition: background-color 0.3s ease, color 0.3s ease;
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
       -webkit-tap-highlight-color: transparent;
       overflow-x: hidden;
     }
 
     button, input, textarea { font: inherit; }
     button { touch-action: manipulation; }
+
+    /* Crossfade for browsers that support View Transitions. */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation-duration: 0.28s;
+      animation-timing-function: ease;
+    }
 
     :focus-visible {
       outline: 3px solid var(--focus-ring);
@@ -285,10 +315,13 @@
     .timer-track span {
       display: block;
       height: 100%;
-      width: 0%;
+      width: 100%;
       border-radius: inherit;
       background: var(--accent);
-      transition: width 0.4s linear;
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.4s linear;
+      will-change: transform;
     }
 
     .timer-controls {
@@ -501,6 +534,8 @@
       gap: 8px;
       max-height: 420px;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       scrollbar-width: thin;
       scrollbar-color: var(--border-strong) transparent;
     }
@@ -516,8 +551,10 @@
       background: var(--surface-2);
       border: 1px solid transparent;
       transition: border-color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
-      animation: task-in 0.25s ease both;
+      animation: task-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+
+    .task.no-anim { animation: none; }
 
     .task:hover { border-color: var(--border); }
 
@@ -582,6 +619,7 @@
       font-size: 0.94rem;
       line-height: 1.4;
       word-break: break-word;
+      transition: color 0.2s ease;
     }
 
     .task.done .task-text {
@@ -873,7 +911,14 @@
       border-radius: 7px 7px 4px 4px;
       background: var(--accent);
       opacity: 0.42;
+      transform-origin: bottom center;
+      animation: bar-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
       transition: height 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
+    }
+
+    @keyframes bar-grow {
+      from { transform: scaleY(0); }
+      to { transform: scaleY(1); }
     }
 
     .bar-col.today .bar { opacity: 1; }
@@ -897,6 +942,8 @@
       gap: 7px;
       max-height: 170px;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       scrollbar-width: thin;
       scrollbar-color: var(--border-strong) transparent;
     }
@@ -1075,6 +1122,7 @@
       .intro h1 { font-size: clamp(1.55rem, 7vw, 2rem); }
 
       .mobile-tabs {
+        --tab-index: 0;
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 4px;
@@ -1089,7 +1137,26 @@
         box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.4);
       }
 
+      .mobile-tabs::before {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        top: 4px;
+        bottom: 4px;
+        left: 4px;
+        width: calc((100% - 20px) / 4);
+        border-radius: 12px;
+        background: var(--surface-2);
+        box-shadow: var(--shadow-sm);
+        transform: translateX(calc(var(--tab-index) * (100% + 4px)));
+        transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
+        will-change: transform;
+      }
+
       .tab-btn {
+        position: relative;
+        z-index: 1;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1103,13 +1170,13 @@
         font-size: 0.8rem;
         font-weight: 700;
         cursor: pointer;
-        transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        transition: color 0.2s ease;
       }
 
       .tab-btn svg { display: none; }
 
       .tab-btn[aria-pressed="true"] {
-        background: var(--surface-2);
+        background: transparent;
         color: var(--accent);
       }
 
@@ -1280,7 +1347,7 @@
             <h2 class="card-title" id="notesTitle">Quick notes</h2>
             <span class="saved" id="savedIndicator" aria-live="polite">Saved</span>
           </div>
-          <textarea class="notes-area" id="notes" placeholder="Ideas, meeting notes, anything you don't want to forget…" aria-label="Quick notes"></textarea>
+          <textarea class="notes-area" id="notes" placeholder="Ideas, meeting notes, anything you don't want to forget…" autocapitalize="sentences" spellcheck="true" aria-label="Quick notes"></textarea>
         </section>
       </div>
 
@@ -1292,7 +1359,7 @@
         </div>
 
         <form class="task-form" id="taskForm" autocomplete="off">
-          <input class="input" id="taskInput" type="text" placeholder="Add a task…" maxlength="140" enterkeyhint="done" aria-label="New task" />
+          <input class="input" id="taskInput" type="text" placeholder="Add a task…" maxlength="140" enterkeyhint="done" autocapitalize="sentences" autocomplete="off" spellcheck="false" aria-label="New task" />
           <button class="btn btn-primary add-btn" type="submit" aria-label="Add task" title="Add task">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -1450,8 +1517,19 @@
 
       themeToggle.addEventListener("click", () => {
         const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-        applyTheme(next);
-        toast(next === "dark" ? "Dark theme on" : "Light theme on");
+        const commit = () => {
+          applyTheme(next);
+          toast(next === "dark" ? "Dark theme on" : "Light theme on");
+        };
+        if (document.startViewTransition && !reducedMotion) {
+          try {
+            document.startViewTransition(commit);
+          } catch {
+            commit();
+          }
+        } else {
+          commit();
+        }
       });
 
       /* ---------- Greeting ---------- */
@@ -1473,18 +1551,72 @@
       updateGreeting();
 
       /* ---------- Mobile tabs ---------- */
+      const mobileTabsEl = $(".mobile-tabs");
       const tabButtons = $$(".tab-btn");
       const panels = $$(".panel");
+      const TAB_ORDER = ["timer", "tasks", "notes", "score"];
+      let activeTab = "timer";
+
+      function scrollPageTopOnMobile() {
+        if (!window.matchMedia || !window.matchMedia("(max-width: 899px)").matches) return;
+        if (window.scrollY > 0) {
+          window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+        }
+      }
 
       function setActiveTab(name) {
+        if (!TAB_ORDER.includes(name)) return;
+        activeTab = name;
+        const index = TAB_ORDER.indexOf(name);
         tabButtons.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.tab === name)));
         panels.forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === name));
+        if (mobileTabsEl) mobileTabsEl.style.setProperty("--tab-index", String(index));
         if (name === "score") renderScore();
       }
 
       tabButtons.forEach((btn) => {
-        btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
+        btn.addEventListener("click", () => {
+          const next = btn.dataset.tab;
+          if (next === activeTab) return;
+          setActiveTab(next);
+          scrollPageTopOnMobile();
+        });
       });
+
+      /* Swipe left/right on phones to move between tabs. */
+      let touchStart = null;
+      document.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) {
+          touchStart = null;
+          return;
+        }
+        const target = e.target;
+        if (target && target.closest && target.closest("input, textarea, select, [contenteditable]")) {
+          touchStart = null;
+          return;
+        }
+        const touch = e.touches[0];
+        touchStart = { x: touch.clientX, y: touch.clientY };
+      }, { passive: true });
+
+      document.addEventListener("touchend", (e) => {
+        if (!touchStart) return;
+        const start = touchStart;
+        touchStart = null;
+        if (!window.matchMedia || !window.matchMedia("(max-width: 899px)").matches) return;
+        const touch = e.changedTouches[0];
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+        if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+        const current = TAB_ORDER.indexOf(activeTab);
+        const nextIndex = current + (dx < 0 ? 1 : -1);
+        if (nextIndex < 0 || nextIndex >= TAB_ORDER.length) return;
+        if (e.cancelable) e.preventDefault();
+        setActiveTab(TAB_ORDER[nextIndex]);
+        scrollPageTopOnMobile();
+      }, { passive: false });
+
+      document.addEventListener("touchcancel", () => { touchStart = null; }, { passive: true });
 
       /* ---------- Audio unlock ---------- */
       let audioCtx = null;
@@ -1561,32 +1693,44 @@
         sessionDotsEl.title = label;
       }
 
+      function updateTimerClock() {
+        const mode = MODES[timerState.mode];
+        const total = mode.minutes * 60;
+        const remaining = Math.max(0, timerState.remaining);
+        const progress = total === 0 ? 0 : Math.min(1, Math.max(0, 1 - remaining / total));
+        const timeText = formatTime(remaining);
+
+        if (timerTime.textContent !== timeText) timerTime.textContent = timeText;
+        timerFill.style.transform = `scaleX(${progress.toFixed(4)})`;
+        const pct = Math.round(progress * 100);
+        if (timerBar.getAttribute("aria-valuenow") !== String(pct)) {
+          timerBar.setAttribute("aria-valuenow", String(pct));
+        }
+
+        const nextTitle = timerState.running
+          ? `${timeText} · ${mode.label} — Flowboard`
+          : "Flowboard — Focus workspace";
+        if (document.title !== nextTitle) document.title = nextTitle;
+      }
+
       function updateTimerUI() {
         const mode = MODES[timerState.mode];
         const total = mode.minutes * 60;
         const remaining = Math.max(0, timerState.remaining);
-        const elapsedPct = total === 0 ? 0 : Math.min(100, Math.max(0, (1 - remaining / total) * 100));
 
-        timerTime.textContent = formatTime(remaining);
         timerLabel.textContent = `${mode.label} · ${mode.minutes} min`;
-        timerFill.style.width = elapsedPct.toFixed(2) + "%";
-        timerBar.setAttribute("aria-valuenow", String(Math.round(elapsedPct)));
-
         const idleLabel = timerState.mode === "deep" ? "Start deep work" : (timerState.mode === "focus" ? "Start focus" : "Start break");
         startLabel.textContent = timerState.running ? "Pause" : (remaining < total ? "Resume" : idleLabel);
         playIcon.innerHTML = timerState.running ? PAUSE_PATH : PLAY_PATH;
         startBtn.setAttribute("aria-label", timerState.running ? "Pause timer" : startLabel.textContent);
 
-        document.title = timerState.running
-          ? `${formatTime(remaining)} · ${mode.label} — Flowboard`
-          : "Flowboard — Focus workspace";
-
+        updateTimerClock();
         renderSessionDots();
       }
 
       function tickTimer() {
         timerState.remaining = Math.max(0, (timerState.endAt - Date.now()) / 1000);
-        updateTimerUI();
+        updateTimerClock();
         if (timerState.remaining <= 0.05) finishTimer();
       }
 
@@ -1939,11 +2083,30 @@
       let tasks = store.get("flowboard.tasks", []);
       if (!Array.isArray(tasks)) tasks = [];
       let filter = "all";
+      let lastAddedTaskId = null;
 
       const EMPTY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>';
 
       function saveTasks() {
         store.set("flowboard.tasks", tasks);
+      }
+
+      function findTaskEl(id) {
+        return Array.from(taskList.querySelectorAll(".task")).find((el) => el.dataset.id === id) || null;
+      }
+
+      function updateTaskProgress() {
+        const total = tasks.length;
+        const done = tasks.filter((t) => t.done).length;
+        const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+
+        progressFill.style.width = pct + "%";
+        progressPct.textContent = pct + "%";
+        progressText.textContent = total === 0 ? "No tasks yet" : `${done} of ${total} done`;
+        taskProgress.setAttribute("aria-valuenow", String(pct));
+
+        taskCount.textContent = total;
+        taskTabBadge.textContent = total === 0 ? "" : String(total);
       }
 
       function renderTasks() {
@@ -1952,7 +2115,7 @@
           if (filter === "done") return t.done;
           return true;
         });
-
+        const previousScrollTop = taskList.scrollTop;
         taskList.innerHTML = "";
 
         if (filtered.length === 0) {
@@ -1969,7 +2132,8 @@
         } else {
           for (const task of filtered) {
             const li = document.createElement("li");
-            li.className = "task" + (task.done ? " done" : "");
+            const animate = task.id === lastAddedTaskId;
+            li.className = "task" + (task.done ? " done" : "") + (animate ? "" : " no-anim");
             li.dataset.id = task.id;
 
             const label = document.createElement("label");
@@ -1999,27 +2163,21 @@
           }
         }
 
-        const total = tasks.length;
-        const done = tasks.filter((t) => t.done).length;
-        const pct = total === 0 ? 0 : Math.round((done / total) * 100);
-
-        progressFill.style.width = pct + "%";
-        progressPct.textContent = pct + "%";
-        progressText.textContent = total === 0 ? "No tasks yet" : `${done} of ${total} done`;
-        taskProgress.setAttribute("aria-valuenow", String(pct));
-
-        taskCount.textContent = total;
-        taskTabBadge.textContent = total === 0 ? "" : String(total);
+        taskList.scrollTop = previousScrollTop;
+        lastAddedTaskId = null;
+        updateTaskProgress();
       }
 
       function addTask(text) {
         const trimmed = text.trim();
         if (!trimmed) return;
-        tasks.unshift({
+        const task = {
           id: makeId(),
           text: trimmed,
           done: false,
-        });
+        };
+        tasks.unshift(task);
+        lastAddedTaskId = task.id;
         saveTasks();
         if (filter === "done") setFilter("all");
         else renderTasks();
@@ -2031,7 +2189,23 @@
         if (!task) return;
         task.done = !task.done;
         saveTasks();
-        renderTasks();
+
+        const stillVisible = filter === "all"
+          || (filter === "active" && !task.done)
+          || (filter === "done" && task.done);
+
+        if (stillVisible) {
+          const li = findTaskEl(id);
+          if (li) {
+            li.classList.toggle("done", task.done);
+            const checkbox = li.querySelector(".checkbox");
+            if (checkbox) checkbox.checked = task.done;
+          }
+          updateTaskProgress();
+        } else {
+          renderTasks();
+        }
+
         if (task.done) {
           addScoreEvent({
             type: "task",
@@ -2047,7 +2221,7 @@
       }
 
       function removeTask(id) {
-        const li = Array.from(taskList.querySelectorAll(".task")).find((el) => el.dataset.id === id) || null;
+        const li = findTaskEl(id);
         const finish = () => {
           tasks = tasks.filter((t) => t.id !== id);
           removeTaskScore(id);
